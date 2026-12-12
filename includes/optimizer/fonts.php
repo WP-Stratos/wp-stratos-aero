@@ -67,7 +67,7 @@ function aero_fonts_master_on() {
  * Process fonts in the buffered HTML. Called from aero_minify_html()
  * (normal mode) in place of the legacy aero_optimize_fonts().
  */
-function aero_fonts_process_html( $html ) {
+function aero_fonts_process_html( $html, $page = null ) {
 	// 5. Disable Google Fonts entirely — independent of the master switch,
 	//    since it's a removal rather than an optimization.
 	if ( aero_fonts_opt( 'aero_fonts_disable_google' ) ) {
@@ -172,9 +172,10 @@ function aero_fonts_process_html( $html ) {
 	}
 
 	// 4. Preload primary woff2 files (localized fonts only — same-origin).
+	$font_preloads = '';
 	if ( aero_fonts_opt( 'aero_fonts_preload' ) && ! empty( $preloads ) ) {
 		foreach ( array_slice( array_unique( $preloads ), 0, 2 ) as $font_url ) {
-			$hints .= '<link rel="preload" href="' . esc_url( $font_url ) . '" as="font" type="font/woff2" crossorigin>';
+			$font_preloads .= '<link rel="preload" href="' . esc_url( $font_url ) . '" as="font" type="font/woff2" crossorigin>';
 		}
 	}
 
@@ -185,6 +186,19 @@ function aero_fonts_process_html( $html ) {
 		$html = preg_replace( '/<link[^>]*?(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^>]*?rel=["\'](?:preconnect|dns-prefetch)["\'][^>]*?>\s*/i', '', $html );
 	}
 
+	// Inside the pipeline, hints go to the shared head assembly (deduped,
+	// ordered with the LCP preload, placed after <meta charset>).
+	if ( $page instanceof Aero_Page ) {
+		if ( '' !== $hints ) {
+			$page->hint( $hints, 10 );
+		}
+		if ( '' !== $font_preloads ) {
+			$page->hint( $font_preloads, 30 );
+		}
+		return $html;
+	}
+
+	$hints .= $font_preloads;
 	if ( '' !== $hints ) {
 		$html = preg_replace( '/<head([^>]*)>/i', '<head$1>' . $hints, $html, 1 );
 	}

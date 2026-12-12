@@ -2,8 +2,8 @@
 /*
 Plugin Name: Aero
 Plugin URI: https://wpstratos.com
-Description: Real performance optimization with Critical CSS, preloading, and Elementor support. 🚀
-Version: 2.10.1
+Description: Complete performance engine for WP Stratos: remove unused CSS, in-order JS defer & delay, device-aware LCP, image optimization, fonts, and Batcache + Edge Cache management. 🚀
+Version: 2.11.1
 Author: WP Stratos
 Author URI: https://wpstratos.com
 License: GPL-3.0-or-later
@@ -11,7 +11,7 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 */
 
 if ( !defined ('AERO_PLUGIN_VERSION_NUM' ) ) {
-    define( 'AERO_PLUGIN_VERSION_NUM', '2.10.1' );
+    define( 'AERO_PLUGIN_VERSION_NUM', '2.11.1' );
 }
 if ( !defined ('AERO_MINIFY_LIBRARY_PATH' ) ) {
 	define( 'AERO_MINIFY_LIBRARY_PATH', plugin_dir_path( __FILE__ ) . 'includes/min' );
@@ -30,9 +30,16 @@ if ( !defined ('AERO_BACKUP_DIR' ) ) {
 }
 
 require_once( plugin_dir_path( __FILE__ ) . 'clear-minified-cache.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/settings.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/fonts.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/bloat.php' );
-require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/delivery.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/css-parser.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/css.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/media.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/js.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/pipeline.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/admin/optimization-screen.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/admin/setup-wizard.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'rating-support.php' );
 
 // Aero Cache Manager — full cache management suite (object cache, Batcache,
@@ -92,7 +99,7 @@ function aero_ajax_get_diagnostics() {
 	// Edge Cache + schedule state (cache-manager module)
 	$edge = array(
 		'available' => class_exists( 'Edge_Cache_Plugin' ),
-		'enabled'   => ( get_option( 'edge-cache-enabled' ) === 'enabled' ),
+		'enabled'   => aero_cm_edge_enabled(),
 	);
 	$next     = ( defined( 'AERO_CM_CRON_HOOK' ) ) ? wp_next_scheduled( AERO_CM_CRON_HOOK ) : false;
 	$schedule = array(
@@ -249,101 +256,23 @@ add_filter( 'plugin_row_meta', 'aero_plugin_meta_links', 10, 2 );
 // NOTE: Guest Mode lives on the Experimental screen, Debug Mode on the Debug
 // screen, and Batcache configuration on the Cache screen — this handler must
 // never touch those options.
-add_action( 'admin_init', 'aero_handle_optimization_save', 5 );
-function aero_handle_optimization_save() {
-	if ( ! isset( $_POST['aero_submit_hidden'] ) || 'Y' !== $_POST['aero_submit_hidden'] ) {
-		return;
-	}
-	if ( ! isset( $_REQUEST['_wpnonce'] ) || ! wp_verify_nonce( $_REQUEST['_wpnonce'], 'aero_settings_nonce' ) ||
-		 ! current_user_can( 'manage_options' ) ) {
-		return;
-	}
-
-	if ( isset( $_POST['aero_clear_minified'] ) ) {
-		aero_clear_minified_cache();
-		if ( function_exists( 'aero_ui_flash_add' ) ) {
-			aero_ui_flash_add( __( 'Minified CSS/JS cache cleared.', 'aero' ), 'success' );
-			aero_ui_redirect( 'aero' );
-		}
-		return;
-	}
-
-	$checkbox_options = array(
-		'aero_combine_js', 'aero_combine_css', 'aero_compress_html', 'aero_defer_js',
-		'aero_optimize_fonts', 'aero_preload_critical',
-		// Font engine
-		'aero_fonts_local_google', 'aero_fonts_inline_css', 'aero_fonts_preconnect',
-		'aero_fonts_preload', 'aero_fonts_disable_google',
-		// Delivery
-		'aero_delay_js', 'aero_async_css', 'aero_preload_lcp',
-	);
-	foreach ( $checkbox_options as $opt ) {
-		update_option( $opt, isset( $_POST[ $opt ] ) ? 'on' : 'off' );
-	}
-	update_option( 'aero_custom_css_normal', isset( $_POST['aero_custom_css_normal'] ) ? wp_strip_all_tags( wp_unslash( $_POST['aero_custom_css_normal'] ) ) : '' );
-
-	// Delivery extras
-	$timeout = isset( $_POST['aero_delay_js_timeout'] ) ? absint( $_POST['aero_delay_js_timeout'] ) : 0;
-	update_option( 'aero_delay_js_timeout', in_array( $timeout, array( 0, 5, 10 ), true ) ? $timeout : 0 );
-	update_option( 'aero_critical_css', isset( $_POST['aero_critical_css'] ) ? wp_strip_all_tags( wp_unslash( $_POST['aero_critical_css'] ) ) : '' );
-
-	// Exclusion lists (one entry per line; sanitized as plain text)
-	foreach ( array( 'aero_exclude_minify_css', 'aero_exclude_minify_js', 'aero_exclude_defer', 'aero_delay_js_excludes', 'aero_async_css_excludes' ) as $list ) {
-		$raw   = isset( $_POST[ $list ] ) ? wp_unslash( $_POST[ $list ] ) : '';
-		$lines = array_filter( array_map( 'sanitize_text_field', preg_split( '/[\r\n]+/', $raw ) ) );
-		update_option( $list, implode( "\n", $lines ) );
-	}
-
-	// WordPress bloat panel
-	$bloat = aero_bloat_defaults();
-	foreach ( array( 'emojis', 'head_cleanup', 'embeds', 'jquery_migrate', 'dashicons', 'xmlrpc' ) as $key ) {
-		$bloat[ $key ] = isset( $_POST['aero_bloat'][ $key ] ) ? 'on' : 'off';
-	}
-	$hb = isset( $_POST['aero_bloat']['heartbeat'] ) ? sanitize_key( $_POST['aero_bloat']['heartbeat'] ) : 'frontend';
-	$bloat['heartbeat'] = in_array( $hb, array( 'default', 'frontend', 'disable' ), true ) ? $hb : 'frontend';
-	$as = isset( $_POST['aero_bloat']['autosave'] ) ? absint( $_POST['aero_bloat']['autosave'] ) : 60;
-	$bloat['autosave'] = (string) ( in_array( $as, array( 60, 120, 300 ), true ) ? $as : 60 );
-	$rev = isset( $_POST['aero_bloat']['revisions'] ) ? trim( wp_unslash( $_POST['aero_bloat']['revisions'] ) ) : '';
-	$bloat['revisions'] = ( '' === $rev ) ? '' : (string) absint( $rev );
-	update_option( 'aero_bloat', $bloat );
-
-	if ( function_exists( 'aero_ui_flash_add' ) ) {
-		aero_ui_flash_add( __( 'Optimization settings saved.', 'aero' ), 'success' );
-		aero_ui_redirect( 'aero' );
-	}
-}
+// Settings save: includes/admin/optimization-screen.php (aero_opt_handle_save).
 
 function aero_admin_options() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die( __( 'You do not have sufficient permissions to access this page.' ) );
 	}
 
-	$combine_js_val       = get_option( 'aero_combine_js' );
-	$combine_css_val      = get_option( 'aero_combine_css' );
-	$compress_html_val    = get_option( 'aero_compress_html' );
-	$defer_js_val         = get_option( 'aero_defer_js' );
-	$optimize_fonts_val   = get_option( 'aero_optimize_fonts' );
-	$preload_critical_val = get_option( 'aero_preload_critical' );
-
-	$opt_row = function( $name, $val, $title, $sub ) {
-		?>
-		<label class="aero-check-row aero-check-row-simple">
-			<input type="checkbox" name="<?php echo esc_attr( $name ); ?>" <?php checked( $val, 'on' ); ?> />
-			<span class="aero-check-main">
-				<span class="aero-check-title"><?php echo esc_html( $title ); ?></span>
-				<span class="aero-check-sub"><?php echo esc_html( $sub ); ?></span>
-			</span>
-		</label>
-		<?php
-	};
 
 	$diag_nonce = wp_create_nonce( 'aero_diagnostics_nonce' );
+	aero_opt_render_form();
 	?>
+	<div class="aero-eyebrow aero-env-eyebrow"><?php esc_html_e( 'Environment & cache status', 'aero' ); ?></div>
 
 	<!-- ═══ Quick Start Diagnostics ═══ -->
 	<div class="aero-section">
 		<div class="aero-diag-head">
-			<div class="aero-eyebrow" style="margin-bottom:0;"><?php esc_html_e( 'Quick Start Diagnostics', 'aero' ); ?></div>
+			<div class="aero-eyebrow" style="margin-bottom:0;"><?php esc_html_e( 'Platform checks', 'aero' ); ?></div>
 			<span class="aero-diag-score" id="aero-diag-score"><span class="aero-ui-spinner"></span></span>
 		</div>
 		<div class="aero-diag-list" id="aero-diag-list">
@@ -526,341 +455,6 @@ function aero_admin_options() {
 	});
 	</script>
 
-	<!-- ═══ Settings form ═══ -->
-	<form method="post" name="options_form">
-		<?php wp_nonce_field( 'aero_settings_nonce' ); ?>
-		<input type="hidden" name="aero_submit_hidden" value="Y">
-
-		<div class="aero-acc" data-open="1">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Core Optimizations', 'aero' ); ?></span>
-				<span class="aero-acc-aside"><?php esc_html_e( 'recommended — enable all', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-			<div class="aero-check-list">
-				<?php
-				$opt_row( 'aero_combine_css', $combine_css_val, __( 'Minify & Cache CSS', 'aero' ), __( 'Minifies every stylesheet and serves it from Aero\'s local cache.', 'aero' ) );
-				$opt_row( 'aero_combine_js', $combine_js_val, __( 'Minify & Cache JavaScript', 'aero' ), __( 'Minifies every script and serves it from Aero\'s local cache.', 'aero' ) );
-				$opt_row( 'aero_compress_html', $compress_html_val, __( 'Compress HTML', 'aero' ), __( 'Strips whitespace and comments from the final HTML output.', 'aero' ) );
-				$opt_row( 'aero_defer_js', $defer_js_val, __( 'Defer JavaScript', 'aero' ), __( 'Defers non-critical JS. jQuery is excluded automatically; add more in Exclusions below.', 'aero' ) );
-				?>
-			</div>
-		</div></div></div>
-
-		<div class="aero-acc" data-open="1">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Advanced Performance', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-			<div class="aero-check-list">
-				<?php
-				$opt_row( 'aero_preload_critical', $preload_critical_val, __( 'Preload Critical Resources', 'aero' ), __( 'Preloads the first critical stylesheets so above-the-fold rendering starts sooner.', 'aero' ) );
-				?>
-			</div>
-		</div></div></div>
-
-		<!-- ═══ Delivery Optimization ═══ -->
-		<div class="aero-acc" data-open="1">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Delivery Optimization', 'aero' ); ?></span>
-				<span class="aero-acc-aside"><?php esc_html_e( 'where PageSpeed scores are won', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-
-			<div class="aero-check-list">
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_preload_lcp" <?php checked( get_option( 'aero_preload_lcp', 'on' ), 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Preload the LCP Image', 'aero' ); ?> <span class="aero-tag ok"><?php esc_html_e( 'Safe', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Detects the likely Largest-Contentful-Paint image, preloads it with fetchpriority="high", and removes lazy-loading from it. Directly answers PSI\'s "LCP image was lazily loaded / discovered late".', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_delay_js" <?php checked( get_option( 'aero_delay_js', 'off' ), 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Delay JavaScript Until Interaction', 'aero' ); ?> <span class="aero-tag warn"><?php esc_html_e( 'High impact — test', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'No JS loads until the visitor moves, scrolls, taps or types — then everything restores in order. Lab tools never interact, so Total Blocking Time collapses (often 1–3s). Test menus and sliders after enabling; exclude anything needed instantly below.', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_async_css" <?php checked( get_option( 'aero_async_css', 'off' ), 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Load CSS Asynchronously', 'aero' ); ?> <span class="aero-tag warn"><?php esc_html_e( 'Pair with Critical CSS', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Stylesheets stop blocking the first paint (media="print" swap with a no-JS fallback). Without Critical CSS below, the page may flash unstyled for a moment — add your above-the-fold rules there to prevent it.', 'aero' ); ?></span>
-					</span>
-				</label>
-			</div>
-
-			<div class="aero-field-grid aero-field-grid-3">
-				<div class="aero-field">
-					<label class="aero-label" for="aero_delay_js_timeout"><?php esc_html_e( 'Delay Fallback Timeout', 'aero' ); ?></label>
-					<select id="aero_delay_js_timeout" class="aero-input" name="aero_delay_js_timeout">
-						<option value="0" <?php selected( (int) get_option( 'aero_delay_js_timeout', 0 ), 0 ); ?>><?php esc_html_e( 'None — wait for interaction (best scores)', 'aero' ); ?></option>
-						<option value="5" <?php selected( (int) get_option( 'aero_delay_js_timeout', 0 ), 5 ); ?>><?php esc_html_e( '5 seconds', 'aero' ); ?></option>
-						<option value="10" <?php selected( (int) get_option( 'aero_delay_js_timeout', 0 ), 10 ); ?>><?php esc_html_e( '10 seconds', 'aero' ); ?></option>
-					</select>
-					<p class="aero-hint"><?php esc_html_e( 'A timeout loads JS even without interaction — useful so analytics still count passive visitors, at a small score cost.', 'aero' ); ?></p>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_delay_js_excludes"><?php esc_html_e( 'Exclude from Delay', 'aero' ); ?></label>
-					<textarea id="aero_delay_js_excludes" name="aero_delay_js_excludes" class="aero-input aero-code-textarea" rows="4" placeholder="cookie-banner&#10;instant-search"><?php echo esc_textarea( get_option( 'aero_delay_js_excludes', '' ) ); ?></textarea>
-					<p class="aero-hint"><?php esc_html_e( 'One per line — matched against script URLs AND inline code. Scripts can also opt out with a data-aero-nodelay attribute.', 'aero' ); ?></p>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_async_css_excludes"><?php esc_html_e( 'Exclude from Async CSS', 'aero' ); ?></label>
-					<textarea id="aero_async_css_excludes" name="aero_async_css_excludes" class="aero-input aero-code-textarea" rows="4" placeholder="above-fold.css"><?php echo esc_textarea( get_option( 'aero_async_css_excludes', '' ) ); ?></textarea>
-					<p class="aero-hint"><?php esc_html_e( 'Excluded stylesheets stay render-blocking. Links can also opt out with data-aero-noasync.', 'aero' ); ?></p>
-				</div>
-			</div>
-
-			<div class="aero-field">
-				<label class="aero-label" for="aero_critical_css"><?php esc_html_e( 'Critical CSS', 'aero' ); ?></label>
-				<textarea id="aero_critical_css" name="aero_critical_css" class="aero-input aero-code-textarea" rows="6" placeholder="/* Above-the-fold rules: header, hero, first-view typography */"><?php echo esc_textarea( get_option( 'aero_critical_css', '' ) ); ?></textarea>
-				<p class="aero-hint"><?php esc_html_e( 'Inlined into <head> when Async CSS is on, so the first paint is styled before any stylesheet arrives. Generate with a critical-CSS tool, or paste your header/hero rules.', 'aero' ); ?></p>
-			</div>
-
-			</div></div>
-		</div>
-
-		<!-- ═══ Font Optimization ═══ -->
-		<div class="aero-acc" data-open="0">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Font Optimization', 'aero' ); ?></span>
-				<span class="aero-acc-aside"><?php esc_html_e( 'kills the web-font waterfall', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-			<p class="aero-hint" style="margin:0 0 14px;max-width:680px;">
-				<?php esc_html_e( 'Remote fonts force two serial cross-origin round trips before any text renders — the single biggest PageSpeed penalty on most sites. Aero downloads Google Fonts once, serves them same-origin, inlines the CSS, and preloads the primary faces.', 'aero' ); ?>
-			</p>
-
-			<?php
-			$fstats = function_exists( 'aero_fonts_cache_stats' ) ? aero_fonts_cache_stats() : array( 'sheets' => 0, 'files' => 0, 'bytes' => 0 );
-			?>
-			<div class="aero-status-row">
-				<span class="aero-dot <?php echo $fstats['sheets'] > 0 ? 'ok' : 'idle'; ?>"></span>
-				<span class="aero-status-strong"><?php esc_html_e( 'Local font cache', 'aero' ); ?></span>
-				<span>
-					<?php
-					if ( $fstats['sheets'] > 0 ) {
-						printf(
-							/* translators: 1: stylesheets, 2: files, 3: size */
-							esc_html__( '%1$d stylesheet(s) localized · %2$d font file(s) · %3$s', 'aero' ),
-							(int) $fstats['sheets'],
-							(int) $fstats['files'],
-							esc_html( aero_format_bytes( $fstats['bytes'] ) )
-						);
-					} else {
-						esc_html_e( 'Empty — populated automatically on the first frontend visit after enabling.', 'aero' );
-					}
-					?>
-				</span>
-				<span class="aero-status-meta"><?php esc_html_e( 'Cleared with "Clear Minified Cache"', 'aero' ); ?></span>
-			</div>
-
-			<?php
-			$fdet    = function_exists( 'aero_fonts_get_detection' ) ? aero_fonts_get_detection() : null;
-			$g_mode  = $fdet ? $fdet['google']['mode'] : 'unknown';
-			$tk_mode = $fdet ? $fdet['typekit']['mode'] : 'unknown';
-			$f_seen  = $fdet ? max( (int) $fdet['google']['seen'], (int) $fdet['typekit']['seen'] ) : 0;
-			?>
-			<div class="aero-status-row">
-				<span class="aero-dot <?php echo ( 'unknown' === $g_mode ) ? 'idle' : ( 'remote' === $g_mode ? 'warn' : 'ok' ); ?>"></span>
-				<span class="aero-status-strong"><?php esc_html_e( 'Detected on frontend', 'aero' ); ?></span>
-				<span>
-					<?php if ( 'unknown' === $g_mode ) : ?>
-						<?php esc_html_e( 'No data yet — recorded on the next frontend visit.', 'aero' ); ?>
-					<?php else : ?>
-						<?php if ( 'localized' === $g_mode ) : ?>
-							<span class="aero-tag ok"><?php esc_html_e( 'Google Fonts — Localized', 'aero' ); ?></span>
-						<?php elseif ( 'remote' === $g_mode ) : ?>
-							<span class="aero-tag warn"><?php esc_html_e( 'Google Fonts — Remote', 'aero' ); ?></span>
-						<?php else : ?>
-							<span class="aero-tag"><?php esc_html_e( 'Google Fonts — Not used', 'aero' ); ?></span>
-						<?php endif; ?>
-						<?php if ( 'detected' === $tk_mode ) : ?>
-							<span class="aero-tag ok"><?php esc_html_e( 'Adobe TypeKit — Preconnect applied', 'aero' ); ?></span>
-						<?php else : ?>
-							<span class="aero-tag"><?php esc_html_e( 'Adobe TypeKit — Not used', 'aero' ); ?></span>
-						<?php endif; ?>
-					<?php endif; ?>
-				</span>
-				<?php if ( $f_seen ) : ?>
-					<span class="aero-status-meta"><?php esc_html_e( 'Last check:', 'aero' ); ?> <?php echo esc_html( gmdate( 'j M Y, g:ia', $f_seen ) ); ?> UTC</span>
-				<?php endif; ?>
-			</div>
-			<p class="aero-hint" style="margin:-12px 0 14px;"><?php esc_html_e( 'Preconnect and preload hints are emitted per page, only for providers actually present on that page — a preconnect to an origin the page never contacts wastes a connection slot and slows the real critical path.', 'aero' ); ?></p>
-
-			<div class="aero-check-list">
-				<?php
-				$opt_row( 'aero_optimize_fonts', get_option( 'aero_optimize_fonts', 'on' ), __( 'Optimize Font Loading', 'aero' ), __( 'Master switch for the font engine. Enforces font-display: swap everywhere so text never blocks on a font download.', 'aero' ) );
-				$opt_row( 'aero_fonts_local_google', get_option( 'aero_fonts_local_google', 'on' ), __( 'Self-Host Google Fonts', 'aero' ), __( 'Downloads Google Fonts into Aero\'s cache and serves them from your own domain — both external origins disappear from the critical path. Falls back to remote automatically if a download fails.', 'aero' ) );
-				$opt_row( 'aero_fonts_inline_css', get_option( 'aero_fonts_inline_css', 'on' ), __( 'Inline Font CSS', 'aero' ), __( 'Embeds the localized @font-face rules directly in <head>, removing the render-blocking stylesheet request entirely.', 'aero' ) );
-				$opt_row( 'aero_fonts_preconnect', get_option( 'aero_fonts_preconnect', 'on' ), __( 'Preconnect Hints', 'aero' ), __( 'Warms connections to any font origin that remains remote (fonts.gstatic.com, Adobe Fonts) so the download starts 100–500ms sooner.', 'aero' ) );
-				$opt_row( 'aero_fonts_preload', get_option( 'aero_fonts_preload', 'on' ), __( 'Preload Primary Fonts', 'aero' ), __( 'Preloads up to two latin woff2 faces so text fonts download in parallel with CSS instead of after it.', 'aero' ) );
-				?>
-			</div>
-
-			<div class="aero-check-list" style="margin-top:2px;">
-				<label class="aero-check-row aero-check-row-simple aero-check-row-danger">
-					<input type="checkbox" name="aero_fonts_disable_google" <?php checked( get_option( 'aero_fonts_disable_google', 'off' ), 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Disable Google Fonts Entirely', 'aero' ); ?> <span class="aero-tag warn"><?php esc_html_e( 'Changes appearance', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Strips every Google Fonts request — the browser falls back to system fonts. Only for sites deliberately using a system font stack. Overrides all options above.', 'aero' ); ?></span>
-					</span>
-				</label>
-			</div>
-			<p class="aero-hint"><?php esc_html_e( 'Adobe Fonts (TypeKit) note: kit CSS is licensed and dynamically subset, so it cannot be self-hosted — Aero applies preconnect and preload to it instead.', 'aero' ); ?></p>
-		</div></div>
-		</div>
-
-		<!-- ═══ Exclusions ═══ -->
-		<div class="aero-acc" data-open="0">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Exclusions', 'aero' ); ?></span>
-				<span class="aero-acc-aside"><?php esc_html_e( 'compatibility escape hatches', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-			<p class="aero-hint" style="margin:0 0 14px;max-width:680px;">
-				<?php esc_html_e( 'If a specific file misbehaves when optimized, exclude it here instead of turning the whole feature off. One entry per line — each is matched as a case-insensitive fragment of the file URL (e.g. "slider-pro", "themes/mytheme/app.js").', 'aero' ); ?>
-			</p>
-			<div class="aero-field-grid aero-field-grid-3">
-				<div class="aero-field">
-					<label class="aero-label" for="aero_exclude_minify_css"><?php esc_html_e( 'Exclude from CSS Minification', 'aero' ); ?></label>
-					<textarea id="aero_exclude_minify_css" name="aero_exclude_minify_css" class="aero-input aero-code-textarea" rows="4" placeholder="fancy-slider&#10;/plugins/broken-plugin/"><?php echo esc_textarea( get_option( 'aero_exclude_minify_css', '' ) ); ?></textarea>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_exclude_minify_js"><?php esc_html_e( 'Exclude from JS Minification', 'aero' ); ?></label>
-					<textarea id="aero_exclude_minify_js" name="aero_exclude_minify_js" class="aero-input aero-code-textarea" rows="4" placeholder="maps-widget.js"><?php echo esc_textarea( get_option( 'aero_exclude_minify_js', '' ) ); ?></textarea>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_exclude_defer"><?php esc_html_e( 'Exclude from JS Defer', 'aero' ); ?></label>
-					<textarea id="aero_exclude_defer" name="aero_exclude_defer" class="aero-input aero-code-textarea" rows="4" placeholder="inline-critical.js"><?php echo esc_textarea( get_option( 'aero_exclude_defer', '' ) ); ?></textarea>
-					<p class="aero-hint"><?php esc_html_e( 'jQuery is always excluded automatically.', 'aero' ); ?></p>
-				</div>
-			</div>
-		</div></div>
-		</div>
-
-		<!-- ═══ WordPress Bloat ═══ -->
-		<?php $bloat = aero_bloat_opts(); ?>
-		<div class="aero-acc" data-open="0">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'WordPress Bloat', 'aero' ); ?></span>
-				<span class="aero-acc-aside"><?php esc_html_e( 'trim what core loads on every page', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-
-			<div class="aero-check-list">
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[emojis]" <?php checked( $bloat['emojis'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Remove Emoji Script', 'aero' ); ?> <span class="aero-tag ok"><?php esc_html_e( 'Safe', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Drops ~15KB of emoji-detection JS/CSS loaded on every page. Emojis still render — every modern browser supports them natively.', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[head_cleanup]" <?php checked( $bloat['head_cleanup'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Clean Up <head>', 'aero' ); ?> <span class="aero-tag ok"><?php esc_html_e( 'Safe', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Removes the RSD link, Windows Live Writer manifest, shortlink tag, and the WordPress version meta (a security win too).', 'aero' ); ?></span>
-					</span>
-				</label>
-			</div>
-
-			<div class="aero-check-list" style="margin-top:2px;">
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[embeds]" <?php checked( $bloat['embeds'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Disable Embeds', 'aero' ); ?> <span class="aero-tag"><?php esc_html_e( 'Review', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Removes wp-embed.js and oEmbed discovery links. Keep OFF if other sites embed your posts as rich cards.', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[jquery_migrate]" <?php checked( $bloat['jquery_migrate'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Remove jQuery Migrate', 'aero' ); ?> <span class="aero-tag"><?php esc_html_e( 'Review', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Frontend only. Safe on modern themes; needed only by plugins written for pre-2016 jQuery. Test after enabling.', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[dashicons]" <?php checked( $bloat['dashicons'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Remove Dashicons for Visitors', 'aero' ); ?> <span class="aero-tag"><?php esc_html_e( 'Review', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Dequeues the ~46KB admin icon font for logged-out visitors. Keep OFF if your theme shows Dashicons on the frontend.', 'aero' ); ?></span>
-					</span>
-				</label>
-				<label class="aero-check-row aero-check-row-simple">
-					<input type="checkbox" name="aero_bloat[xmlrpc]" <?php checked( $bloat['xmlrpc'], 'on' ); ?> />
-					<span class="aero-check-main">
-						<span class="aero-check-title"><?php esc_html_e( 'Disable XML-RPC', 'aero' ); ?> <span class="aero-tag"><?php esc_html_e( 'Review', 'aero' ); ?></span></span>
-						<span class="aero-check-sub"><?php esc_html_e( 'Blocks a common brute-force target and removes the X-Pingback header. Keep OFF if you use Jetpack or the WordPress mobile apps.', 'aero' ); ?></span>
-					</span>
-				</label>
-			</div>
-
-			<div class="aero-field-grid aero-field-grid-3" style="margin-top:18px;">
-				<div class="aero-field">
-					<label class="aero-label" for="aero_bloat_heartbeat"><?php esc_html_e( 'Heartbeat API', 'aero' ); ?></label>
-					<select id="aero_bloat_heartbeat" class="aero-input" name="aero_bloat[heartbeat]">
-						<option value="default" <?php selected( $bloat['heartbeat'], 'default' ); ?>><?php esc_html_e( 'WordPress default', 'aero' ); ?></option>
-						<option value="frontend" <?php selected( $bloat['heartbeat'], 'frontend' ); ?>><?php esc_html_e( 'Disable on frontend (recommended)', 'aero' ); ?></option>
-						<option value="disable" <?php selected( $bloat['heartbeat'], 'disable' ); ?>><?php esc_html_e( 'Disable everywhere', 'aero' ); ?></option>
-					</select>
-					<p class="aero-hint"><?php esc_html_e( 'Frontend heartbeat polling is almost never needed. "Everywhere" also stops post-lock warnings in the editor.', 'aero' ); ?></p>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_bloat_autosave"><?php esc_html_e( 'Autosave Interval', 'aero' ); ?></label>
-					<select id="aero_bloat_autosave" class="aero-input" name="aero_bloat[autosave]">
-						<option value="60" <?php selected( $bloat['autosave'], '60' ); ?>><?php esc_html_e( '1 minute (default)', 'aero' ); ?></option>
-						<option value="120" <?php selected( $bloat['autosave'], '120' ); ?>><?php esc_html_e( '2 minutes', 'aero' ); ?></option>
-						<option value="300" <?php selected( $bloat['autosave'], '300' ); ?>><?php esc_html_e( '5 minutes', 'aero' ); ?></option>
-					</select>
-					<p class="aero-hint"><?php esc_html_e( 'Fewer editor autosave requests = less admin-side load.', 'aero' ); ?></p>
-				</div>
-				<div class="aero-field">
-					<label class="aero-label" for="aero_bloat_revisions"><?php esc_html_e( 'Post Revisions Limit', 'aero' ); ?></label>
-					<input type="number" min="0" id="aero_bloat_revisions" class="aero-input" name="aero_bloat[revisions]" value="<?php echo esc_attr( $bloat['revisions'] ); ?>" placeholder="<?php esc_attr_e( 'Unlimited', 'aero' ); ?>" />
-					<p class="aero-hint"><?php esc_html_e( 'Keeps the posts table lean. Empty = WordPress default (unlimited). 5–10 is plenty for most sites.', 'aero' ); ?></p>
-				</div>
-			</div>
-		</div></div>
-		</div>
-
-		<div class="aero-acc" data-open="0">
-			<button type="button" class="aero-acc-head">
-				<span class="aero-acc-title"><?php esc_html_e( 'Custom CSS', 'aero' ); ?></span>
-				<svg class="aero-acc-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-			</button>
-			<div class="aero-acc-body"><div class="aero-acc-inner">
-			<div class="aero-field">
-				<label class="aero-label" for="aero_custom_css_normal"><?php esc_html_e( 'Site-wide Custom CSS', 'aero' ); ?></label>
-				<textarea name="aero_custom_css_normal" id="aero_custom_css_normal" class="aero-input aero-code-textarea" rows="7"
-					placeholder="/* Example: Hide elements that break layout */&#10;.problematic-element {&#10;    display: none !important;&#10;}"><?php echo esc_textarea( get_option( 'aero_custom_css_normal', '' ) ); ?></textarea>
-				<p class="aero-hint"><?php esc_html_e( 'Injected on the frontend for all regular visitors. Guest-Mode-only CSS lives on the Experimental screen.', 'aero' ); ?></p>
-			</div>
-			</div></div>
-		</div>
-
-		<script>
-		document.querySelectorAll('.aero-acc-head').forEach(function(head) {
-			head.addEventListener('click', function() {
-				var acc = head.closest('.aero-acc');
-				acc.setAttribute('data-open', acc.getAttribute('data-open') === '1' ? '0' : '1');
-			});
-		});
-		</script>
-
-		<div class="aero-actions">
-			<button type="submit" name="submit" class="aero-btn aero-btn-primary"><?php esc_html_e( 'Save Changes', 'aero' ); ?></button>
-			<button type="submit" name="aero_clear_minified" class="aero-btn aero-btn-ghost"><?php esc_html_e( 'Clear Minified Cache', 'aero' ); ?></button>
-		</div>
-	</form>
 	<?php
 }
 
@@ -1460,14 +1054,22 @@ function aero_check_plugin_update() {
 add_action( 'admin_init', 'aero_check_plugin_update' );
 
 function aero_activate_plugin() {
-    update_option( 'aero_combine_js', 'on' );
-    update_option( 'aero_combine_css', 'on' );
-	update_option( 'aero_compress_html', 'on' );
-	update_option( 'aero_defer_js', 'on' );
-	update_option( 'aero_optimize_fonts', 'on' );
-	update_option( 'aero_preload_critical', 'on' );
-	update_option( 'aero_guest_mode_level', 'off' );
-	update_option( 'aero_debug_mode', 'off' );
+	// Fresh installs start on the Balanced preset (the registry defaults);
+	// existing installs keep their settings and are migrated on load.
+	if ( false === get_option( 'aero_combine_css', false ) && false === get_option( 'aero_preset', false ) ) {
+		aero_opt_apply_preset( 'balanced' );
+		update_option( 'aero_opt_schema', '2.11' );
+	}
+	add_option( 'aero_guest_mode_level', 'off' );
+	add_option( 'aero_debug_mode', 'off' );
+
+	// Edge Cache is on at the platform level by default.
+	add_option( 'edge-cache-enabled', 'enabled' );
+
+	// Open the setup wizard on the next admin screen (single-site activation only).
+	if ( 'done' !== get_option( 'aero_setup_done' ) ) {
+		set_transient( 'aero_setup_redirect', 1, 60 );
+	}
 	
 	// Try to auto-configure Batcache on plugin activation if requirements are met
 	if ( aero_can_configure_batcache() ) {
@@ -1511,8 +1113,10 @@ function aero_deactivate_plugin() {
 }
 register_deactivation_hook( __FILE__, 'aero_deactivate_plugin' );
 
-// Critical resource hints - Load BEFORE any CSS/JS
-add_action( 'wp_head', 'aero_add_critical_resource_hints', 1 );
+// Legacy head hints (pre-2.11). No longer hooked: the pipeline emits hints
+// per page, only for origins the page uses, after <meta charset>. The old
+// stylesheet preloads pointed at URLs the minifier then rewrote, so every
+// preloaded sheet was downloaded twice.
 function aero_add_critical_resource_hints() {
 	if ( get_option( 'aero_optimize_fonts', 1 ) === 'on' ) {
 		// Preconnect to external font providers
@@ -1526,8 +1130,7 @@ function aero_add_critical_resource_hints() {
 	}
 }
 
-// Add preload tags for critical resources
-add_action( 'wp_head', 'aero_add_preload_tags', 2 );
+
 function aero_add_preload_tags() {
 	if ( get_option( 'aero_preload_critical', 1 ) !== 'on' ) {
 		return;
@@ -1606,6 +1209,14 @@ function aero_get_guest_mode_level() {
 function aero_minify_html( $buffer ) {
 	if ( !aero_is_html_content( $buffer ) ) {
 		return $buffer;
+	}
+
+	// Normal visitors: the unified pipeline. Guest Mode keeps its own path.
+	if ( ! aero_get_guest_mode_level() ) {
+		if ( strlen( $buffer ) < 255 || false === stripos( $buffer, '</head>' ) ) {
+			return $buffer;
+		}
+		return aero_pipeline_run( $buffer );
 	}
 	
 	$initial = strlen( $buffer );
@@ -2157,7 +1768,7 @@ function aero_is_local_url( $url ) {
 	
 	return ( strpos( $url_normalized, $site_url_normalized ) === 0 || 
 	         strpos( $url_normalized, $home_url_normalized ) === 0 ||
-	         strpos( $url, '/' ) === 0 );
+	         ( strpos( $url, '/' ) === 0 && strpos( $url, '//' ) !== 0 ) );
 }
 
 function aero_html_minify_start() {
@@ -2180,6 +1791,18 @@ function aero_html_minify_start() {
 
 	// Customizer preview markup must never be rewritten.
 	if ( is_customize_preview() ) {
+		return;
+	}
+
+	// Feeds, REST, embeds, AMP, page-builder previews, and the explicit
+	// comparison switch (?aero-off=1 serves the page unoptimized).
+	if ( is_feed() || is_embed() || is_robots() || is_trackback() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		return;
+	}
+	if ( isset( $_GET['aero-off'] ) || isset( $_GET['elementor-preview'] ) || isset( $_GET['fl_builder'] ) || isset( $_GET['et_fb'] ) || isset( $_GET['bricks'] ) || isset( $_GET['ct_builder'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		return;
+	}
+	if ( ( function_exists( 'amp_is_request' ) && amp_is_request() ) || ( defined( 'DONOTOPTIMIZE' ) && DONOTOPTIMIZE ) || apply_filters( 'aero_skip_optimization', false ) ) {
 		return;
 	}
 
@@ -2264,7 +1887,7 @@ function aero_minify_file( $file_url, $type ) {
 	$minified_file_url = $cache_url . $cache_filetype_dir . $minified_file_name;
 	$hash_file_path = $minified_file_path . '.hash';
 
-	$current_hash = md5_file($file_path);
+	$current_hash = filemtime( $file_path ) . '-' . filesize( $file_path );
 	
 	if ( file_exists($minified_file_path) && file_exists($hash_file_path) ) {
 		$saved_hash = file_get_contents( $hash_file_path );
@@ -2337,6 +1960,17 @@ function aero_is_valid_css( $content ) {
 
 function aero_url_to_path( $url ) {
 	$url = strtok( $url, '?' );
+
+	// Resolve dot segments ("/src/../assets/") so the mapping never depends
+	// on intermediate directories existing.
+	if ( false !== strpos( $url, '/.' ) ) {
+		$prev = null;
+		$url  = str_replace( '/./', '/', $url );
+		while ( $prev !== $url ) {
+			$prev = $url;
+			$url  = preg_replace( '#/(?!\.\.?/)[^/?\#]+/\.\./#', '/', $url, 1 );
+		}
+	}
 	
 	if ( strpos( $url, '/' ) === 0 && strpos( $url, '//' ) !== 0 ) {
 		$url = site_url( $url );

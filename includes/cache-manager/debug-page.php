@@ -93,7 +93,7 @@ function aero_cm_generate_debug_addendum() {
 	// Edge Cache
 	$out .= "--- EDGE CACHE ---\n";
 	$out .= 'Edge Cache plugin present: ' . ( class_exists( 'Edge_Cache_Plugin' ) ? 'Yes' : 'No' ) . "\n";
-	$out .= 'Edge Cache enabled: ' . ( get_option( 'edge-cache-enabled' ) === 'enabled' ? 'Yes' : 'No' ) . "\n";
+	$out .= 'Edge Cache enabled: ' . ( aero_cm_edge_enabled() ? 'Yes' : 'No' ) . "\n";
 	$out .= 'Last backend status: ' . get_option( 'edge-cache-status', 'Unknown' ) . "\n";
 	$dm_active  = get_option( 'edge-cache-defensive-mode-active' ) === 'yes';
 	$dm_expires = (int) get_option( 'edge-cache-defensive-mode-expires-at', 0 );
@@ -182,14 +182,18 @@ function aero_cm_generate_debug_addendum() {
 	}
 	$out .= "\n";
 
-	// Delivery optimization
-	$out .= "--- DELIVERY OPTIMIZATION ---\n";
-	if ( function_exists( 'aero_delivery_on' ) ) {
-		$out .= 'Preload LCP image: ' . ( aero_delivery_on( 'aero_preload_lcp' ) ? 'Enabled' : 'Disabled' ) . "\n";
-		$out .= 'Delay JavaScript: ' . ( aero_delivery_on( 'aero_delay_js' ) ? 'Enabled' : 'Disabled' ) . "\n";
-		$out .= 'Delay fallback timeout: ' . ( (int) get_option( 'aero_delay_js_timeout', 0 ) > 0 ? get_option( 'aero_delay_js_timeout' ) . 's' : 'None' ) . "\n";
-		$out .= 'Async CSS: ' . ( aero_delivery_on( 'aero_async_css' ) ? 'Enabled' : 'Disabled' ) . "\n";
-		$out .= 'Critical CSS set: ' . ( '' !== trim( (string) get_option( 'aero_critical_css', '' ) ) ? 'Yes (' . strlen( trim( (string) get_option( 'aero_critical_css', '' ) ) ) . ' chars)' : 'No' ) . "\n";
+	// Optimization engine (2.11)
+	$out .= "--- OPTIMIZATION ENGINE ---\n";
+	if ( function_exists( 'aero_opt_registry' ) ) {
+		$out .= 'Level: ' . aero_opt_detect_preset() . "\n";
+		$out .= 'Setup: ' . get_option( 'aero_setup_done', 'not run' ) . "\n";
+		foreach ( aero_opt_registry() as $key => $def ) {
+			$val = aero_opt( $key );
+			if ( 'text' === $def['type'] ) {
+				$val = '' === trim( (string) $val ) ? '(empty)' : count( preg_split( '/\r\n|\r|\n/', trim( (string) $val ) ) ) . ' line(s)';
+			}
+			$out .= str_replace( 'aero_', '', $key ) . ': ' . $val . "\n";
+		}
 	} else {
 		$out .= "Module not loaded\n";
 	}

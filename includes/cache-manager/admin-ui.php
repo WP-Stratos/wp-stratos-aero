@@ -30,7 +30,7 @@ function aero_ui_pages() {
 		'aero' => array(
 			'label'  => __( 'Optimization', 'aero' ),
 			'title'  => __( 'Optimization', 'aero' ),
-			'desc'   => __( 'Front-end performance: minification, combination, deferral, fonts, Guest Mode and Batcache configuration.', 'aero' ),
+			'desc'   => __( 'Pick a level, fine-tune anything. CSS, JavaScript, images and fonts work together in one pass over every page.', 'aero' ),
 			'icon'   => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
 			'render' => 'aero_ui_render_optimization_screen',
 		),
@@ -169,6 +169,7 @@ function aero_ui_is_aero_screen() {
 		'aero_page_aero-warmer',
 		'aero_page_aero-debug',
 		'aero_page_aero-experimental',
+		'admin_page_aero-setup',
 	);
 	return in_array( $screen->id, $ids, true );
 }
