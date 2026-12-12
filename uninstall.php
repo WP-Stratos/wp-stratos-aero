@@ -113,9 +113,31 @@ $aero_options_to_delete = array(
 	'aero_preload_lcp',
 );
 
+// Every option in the 2.11 optimization registry, plus setup/state options.
+if ( ! function_exists( 'aero_opt_registry' ) ) {
+	require_once __DIR__ . '/includes/optimizer/settings.php';
+}
+if ( function_exists( 'aero_opt_registry' ) ) {
+	$aero_options_to_delete = array_merge( $aero_options_to_delete, array_keys( aero_opt_registry() ) );
+}
+$aero_options_to_delete = array_unique( array_merge( $aero_options_to_delete, array(
+	'aero_preset',
+	'aero_opt_schema',
+	'aero_setup_done',
+	'aero_setup_summary',
+	'aero_img_dims',
+	'aero_fonts_detected',
+	'aero_fonts_map',
+	'aero_custom_css_guest',
+	'aero_custom_css_normal',
+	'aero_bloat',
+) ) );
+
 foreach ( $aero_options_to_delete as $aero_opt ) {
 	delete_option( $aero_opt );
 }
+delete_transient( 'aero_setup_redirect' );
+delete_transient( 'aero_setup_js_profile' );
 
 // ─── Delete transients ────────────────────────────────────────────────────────
 delete_transient( 'aero_cm_batcache_status' );
@@ -134,6 +156,23 @@ if ( is_dir( $aero_fonts_dir ) ) {
 		}
 	}
 	rmdir( $aero_fonts_dir );
+}
+
+// Minified/used-CSS/JS caches (css/, js/, ucss/ …) under wp-content/cache/aero/.
+$aero_cache_root = WP_CONTENT_DIR . '/cache/aero';
+if ( is_dir( $aero_cache_root ) && false === strpos( realpath( $aero_cache_root ), '..' ) ) {
+	$aero_it = new RecursiveIteratorIterator(
+		new RecursiveDirectoryIterator( $aero_cache_root, FilesystemIterator::SKIP_DOTS ),
+		RecursiveIteratorIterator::CHILD_FIRST
+	);
+	foreach ( $aero_it as $aero_entry ) {
+		if ( $aero_entry->isLink() || $aero_entry->isFile() ) {
+			@unlink( $aero_entry->getPathname() ); // phpcs:ignore
+		} elseif ( $aero_entry->isDir() ) {
+			@rmdir( $aero_entry->getPathname() ); // phpcs:ignore
+		}
+	}
+	@rmdir( $aero_cache_root ); // phpcs:ignore
 }
 delete_transient( 'aero_cm_ec_status_cache' );
 delete_transient( 'aero_debug_last_refresh' );
@@ -241,6 +280,9 @@ if ( ! function_exists( 'insert_with_markers' ) ) {
 $aero_io_uploads = wp_get_upload_dir();
 foreach ( array( WP_CONTENT_DIR . '/.htaccess', $aero_io_uploads['basedir'] . '/.htaccess' ) as $aero_io_ht ) {
 	if ( file_exists( $aero_io_ht ) ) {
+		if ( ! function_exists( 'insert_with_markers' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/misc.php';
+		}
 		insert_with_markers( $aero_io_ht, 'Aero Images', '' );
 	}
 }
