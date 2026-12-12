@@ -187,6 +187,9 @@ function aero_cm_generate_debug_addendum() {
 	if ( function_exists( 'aero_opt_registry' ) ) {
 		$out .= 'Level: ' . aero_opt_detect_preset() . "\n";
 		$out .= 'Setup: ' . get_option( 'aero_setup_done', 'not run' ) . "\n";
+		if ( function_exists( 'aero_setup_last_run_text' ) && aero_setup_last_run_text() ) {
+			$out .= 'Setup run: ' . aero_setup_last_run_text() . "\n";
+		}
 		foreach ( aero_opt_registry() as $key => $def ) {
 			$val = aero_opt( $key );
 			if ( 'text' === $def['type'] ) {

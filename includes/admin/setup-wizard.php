@@ -244,6 +244,15 @@ function aero_setup_apply() {
 
 	update_option( 'aero_setup_done', 'done' );
 	update_option( 'aero_setup_summary', $done, false );
+	update_option(
+		'aero_setup_last_run',
+		array(
+			'time'  => time(),
+			'user'  => get_current_user_id(),
+			'level' => $preset,
+		),
+		false
+	);
 
 	// New output everywhere: clear page caches; the warmer rebuilds them.
 	if ( function_exists( 'aero_cm_run_sequential_flush' ) ) {
@@ -263,6 +272,9 @@ function aero_setup_render() {
 	$env      = aero_setup_environment();
 	$presets  = aero_opt_presets();
 	$is_done  = isset( $_GET['step'] ) && 'done' === $_GET['step']; // phpcs:ignore
+	if ( isset( $_GET['rerun'] ) ) { // phpcs:ignore
+		delete_transient( 'aero_setup_js_profile' ); // measure the site as it is now
+	}
 	$js       = $is_done ? array( 'kb' => 0, 'count' => 0, 'recommend' => 'balanced' ) : aero_setup_js_profile();
 	$logo     = function_exists( 'aero_ui_logo_svg' ) ? aero_ui_logo_svg() : '';
 	$check    = function ( $ok, $label, $hint, $warn = false ) {
@@ -275,7 +287,7 @@ function aero_setup_render() {
 				<span class="aero-logo"><?php echo $logo; // phpcs:ignore ?></span>
 				<span class="aero-heading">Aero</span>
 				<span class="aero-subheading"><?php esc_html_e( 'Setup', 'aero' ); ?></span>
-				<a class="aero-wz-skip" href="<?php echo esc_url( admin_url( 'admin.php?page=aero' ) ); ?>"><?php echo $is_done ? esc_html__( 'Go to settings', 'aero' ) : esc_html__( 'Skip setup', 'aero' ); ?></a>
+				<a class="aero-wz-skip" href="<?php echo esc_url( admin_url( 'admin.php?page=aero' ) ); ?>"><?php echo $is_done ? esc_html__( 'Go to settings', 'aero' ) : ( 'done' === get_option( 'aero_setup_done' ) ? esc_html__( 'Cancel', 'aero' ) : esc_html__( 'Skip setup', 'aero' ) ); ?></a>
 			</div>
 
 			<?php if ( $is_done ) : ?>
@@ -353,7 +365,14 @@ function aero_setup_render() {
 				<!-- Step 2 -->
 				<div class="aero-wz-card" data-step="2" hidden>
 					<h1 class="aero-wz-title"><?php esc_html_e( 'How hard should Aero work?', 'aero' ); ?></h1>
-					<?php $rec = $js['recommend']; ?>
+					<?php
+					$rec = $js['recommend'];
+					// Re-running: start from the level the site is on now.
+					$sel = $rec;
+					if ( 'done' === get_option( 'aero_setup_done' ) && function_exists( 'aero_opt_detect_preset' ) && isset( $presets[ aero_opt_detect_preset() ] ) ) {
+						$sel = aero_opt_detect_preset();
+					}
+					?>
 					<?php if ( 'aggressive' === $rec ) : ?>
 						<p class="aero-wz-lead"><?php esc_html_e( 'Every level is reversible in one click.', 'aero' ); ?></p>
 						<div class="aero-wz-note">
@@ -367,8 +386,8 @@ function aero_setup_render() {
 					<?php endif; ?>
 					<div class="aero-preset-grid aero-wz-presets" role="radiogroup">
 						<?php foreach ( $presets as $slug => $p ) : ?>
-							<label class="aero-preset<?php echo $rec === $slug ? ' is-active' : ''; ?>">
-								<input type="radio" name="aero_preset" value="<?php echo esc_attr( $slug ); ?>" <?php checked( $rec, $slug ); ?>>
+							<label class="aero-preset<?php echo $sel === $slug ? ' is-active' : ''; ?>">
+								<input type="radio" name="aero_preset" value="<?php echo esc_attr( $slug ); ?>" <?php checked( $sel, $slug ); ?>>
 								<span class="aero-preset-name"><?php echo esc_html( $p['label'] ); ?><?php echo $rec === $slug ? ' <span class="aero-tag ok">' . esc_html( 'aggressive' === $rec ? __( 'Best for this site', 'aero' ) : __( 'Recommended', 'aero' ) ) . '</span>' : ''; ?></span>
 								<span class="aero-preset-tag"><?php echo esc_html( $p['tagline'] ); ?></span>
 								<ul class="aero-preset-points">
@@ -465,4 +484,31 @@ function aero_setup_render() {
 		</div>
 	</div>
 	<?php
+}
+
+/**
+ * "Last completed … by …" for the setup wizard, or '' if it never ran.
+ *
+ * @return string
+ */
+function aero_setup_last_run_text() {
+	$run = get_option( 'aero_setup_last_run' );
+	if ( ! is_array( $run ) || empty( $run['time'] ) ) {
+		return '';
+	}
+	$when    = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $run['time'] );
+	$user    = ! empty( $run['user'] ) ? get_userdata( (int) $run['user'] ) : false;
+	$presets = function_exists( 'aero_opt_presets' ) ? aero_opt_presets() : array();
+	$level   = isset( $run['level'], $presets[ $run['level'] ] ) ? $presets[ $run['level'] ]['label'] : '';
+	/* translators: %s: date and time */
+	$text = sprintf( __( 'Last completed %s', 'aero' ), $when );
+	if ( $user ) {
+		/* translators: %s: user display name */
+		$text .= ' ' . sprintf( __( 'by %s', 'aero' ), $user->display_name );
+	}
+	if ( $level ) {
+		/* translators: %s: optimization level */
+		$text .= ' · ' . sprintf( __( '%s level', 'aero' ), $level );
+	}
+	return $text;
 }

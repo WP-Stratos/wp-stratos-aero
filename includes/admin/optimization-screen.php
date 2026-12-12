@@ -168,7 +168,15 @@ function aero_opt_render_form() {
 				<strong><?php echo 'pending-upgrade' === get_option( 'aero_setup_done' ) ? esc_html__( 'Aero 2.11 brings a new optimization engine', 'aero' ) : esc_html__( 'Finish setting up Aero', 'aero' ); ?></strong>
 				<span><?php esc_html_e( 'A two-minute guided setup picks the right level for this site and configures caching, images and fonts.', 'aero' ); ?></span>
 			</div>
-			<a class="aero-btn aero-btn-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=aero-setup' ) ); ?>"><?php esc_html_e( 'Run setup', 'aero' ); ?></a>
+			<a class="aero-btn aero-btn-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=aero-setup&rerun=1' ) ); ?>"><?php esc_html_e( 'Run setup', 'aero' ); ?></a>
+		</div>
+	<?php else : ?>
+		<div class="aero-setup-rerun">
+			<div>
+				<strong><?php esc_html_e( 'Setup wizard', 'aero' ); ?></strong>
+				<span><?php echo esc_html( function_exists( 'aero_setup_last_run_text' ) && aero_setup_last_run_text() ? aero_setup_last_run_text() : __( 'Completed', 'aero' ) ); ?></span>
+			</div>
+			<a class="aero-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=aero-setup&rerun=1' ) ); ?>"><?php esc_html_e( 'Run setup again', 'aero' ); ?></a>
 		</div>
 	<?php endif; ?>
 

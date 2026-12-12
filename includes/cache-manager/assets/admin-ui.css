@@ -1807,3 +1807,8 @@ body.aero-setup-page #wpcontent { padding-left: 0 !important; }
 
 /* Site-specific advice in the wizard. */
 .aero-wz-note { margin: -4px 0 18px; padding: 12px 14px; border: 1px solid var(--b); border-left: 3px solid var(--acc); background: var(--s2); color: var(--t2); font-size: 13px; line-height: 1.55; }
+
+/* Re-run setup row (Optimization screen, after setup). */
+.aero-setup-rerun { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--b); background: var(--s1); }
+.aero-setup-rerun strong { display: block; color: var(--text); font-size: 13px; }
+.aero-setup-rerun span { color: var(--t3); font-size: 12px; }

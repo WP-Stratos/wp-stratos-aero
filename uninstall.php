@@ -125,6 +125,7 @@ $aero_options_to_delete = array_unique( array_merge( $aero_options_to_delete, ar
 	'aero_opt_schema',
 	'aero_setup_done',
 	'aero_setup_summary',
+	'aero_setup_last_run',
 	'aero_img_dims',
 	'aero_fonts_detected',
 	'aero_fonts_map',
