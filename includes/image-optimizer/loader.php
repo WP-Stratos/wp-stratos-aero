@@ -258,6 +258,18 @@ function aero_io_apply_delivery_mode() {
 /**
  * Activation tasks (called from aero_activate_plugin).
  */
+/**
+ * insert_with_markers() lives in an admin include that is not loaded for
+ * WP-CLI, cron or host provisioning scripts; load it on demand so .htaccess
+ * writes work in every context (activation used to fatal outside wp-admin).
+ */
+function aero_io_insert_with_markers( $filename, $marker, $insertion ) {
+	if ( ! function_exists( 'insert_with_markers' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+	}
+	return insert_with_markers( $filename, $marker, $insertion );
+}
+
 function aero_io_activate() {
 	// The provisioning decision has already run at module load, so this
 	// reads the settled value rather than racing it.

@@ -41,6 +41,6 @@ class Aero_IO_default_folder
         $line[]='ExpiresByType image/webp "access plus 1 year"';
         $line[]='</IfModule>';
         $line[]='Options -Indexes';
-        insert_with_markers($htaccess_file,'Aero Images Webp',$line);
+        aero_io_insert_with_markers($htaccess_file,'Aero Images Webp',$line);
     }
 }
