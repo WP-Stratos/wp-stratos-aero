@@ -166,7 +166,7 @@ function aero_cm_purge_url_set( $urls, $reason = '' ) {
 		wp_cache_flush();
 	}
 
-	if ( get_option( 'edge-cache-enabled' ) === 'enabled' && class_exists( 'Edge_Cache_Plugin' ) ) {
+	if ( aero_cm_edge_enabled() && class_exists( 'Edge_Cache_Plugin' ) ) {
 		$edge = Edge_Cache_Plugin::get_instance();
 		if ( method_exists( $edge, 'purge_uris_now' ) ) {
 			$edge->purge_uris_now( $urls );

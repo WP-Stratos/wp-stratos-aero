@@ -262,7 +262,7 @@ class Aero_IO_Webp_Rewrite
             $line[]='</IfModule>';
         }
 
-        insert_with_markers($htaccess_file,'Aero Images',$line);
+        aero_io_insert_with_markers($htaccess_file,'Aero Images',$line);
     }
 
     public function create_uploads_rules()
@@ -478,19 +478,19 @@ class Aero_IO_Webp_Rewrite
         }
 
         $line[]='</IfModule>';
-        insert_with_markers($htaccess_file,'Aero Images',$line);
+        aero_io_insert_with_markers($htaccess_file,'Aero Images',$line);
     }
 
     public function remove_rewrite_rule()
     {
         $path=WP_CONTENT_DIR;
         $htaccess_file=$path . '/.htaccess';
-        insert_with_markers($htaccess_file,'Aero Images','');
+        aero_io_insert_with_markers($htaccess_file,'Aero Images','');
 
         $upload_dir = wp_upload_dir();
         $path=$upload_dir['basedir'];
         $htaccess_file=$path . '/.htaccess';
-        insert_with_markers($htaccess_file,'Aero Images','');
+        aero_io_insert_with_markers($htaccess_file,'Aero Images','');
     }
 
     public function create_wp_content_rules_ex()
@@ -554,7 +554,7 @@ class Aero_IO_Webp_Rewrite
         }
 
         $target_path = WP_CONTENT_DIR . '/.htaccess';
-        insert_with_markers($target_path, 'Aero Images', $lines);
+        aero_io_insert_with_markers($target_path, 'Aero Images', $lines);
     }
 
     public function create_uploads_rules_ex()
@@ -618,6 +618,6 @@ class Aero_IO_Webp_Rewrite
         $lines[] = '</IfModule>';
 
         $target_path = $upload_basedir . '/.htaccess';
-        insert_with_markers($target_path, 'Aero Images', $lines);
+        aero_io_insert_with_markers($target_path, 'Aero Images', $lines);
     }
 }

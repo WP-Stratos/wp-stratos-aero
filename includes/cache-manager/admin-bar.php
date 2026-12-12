@@ -37,7 +37,7 @@ function aero_cm_abar_add_menu( $wp_admin_bar ) {
 		$server_status = method_exists( $ec, 'get_ec_status' ) ? $ec->get_ec_status() : null;
 		if ( defined( 'Edge_Cache_Plugin::EC_ENABLED' ) && Edge_Cache_Plugin::EC_ENABLED === $server_status ) {
 			$edge_cache_is_enabled = true;
-		} elseif ( get_option( 'edge-cache-enabled' ) === 'enabled' ) {
+		} elseif ( aero_cm_edge_enabled() ) {
 			$edge_cache_is_enabled = true;
 		}
 	}

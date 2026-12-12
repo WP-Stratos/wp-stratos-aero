@@ -3,7 +3,7 @@ Contributors: wpstratos
 Tags: minify, compress, html, css, javascript, js, performance, load, psi, pagespeed insights
 Requires at least: 3.5
 Tested up to: 7.0.4
-Stable tag: 2.10.1
+Stable tag: 2.12.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -112,6 +112,32 @@ It's a managed plugin on WP Stratos hosting, so it reactivates on the next updat
 5. Google PageSpeed Insights improvement
 
 == Changelog ==
+
+= 2.12.0 =
+* Learns each page from real visits. The first phone visitor and the first desktop visitor to a page measure, in their own browser and after the page has finished loading, which element is the Largest Contentful Paint, which images are visible without scrolling, and where each section of the page sits. Aero then fetches exactly that hero first, loads exactly the visible images right away, and lazy-loads everything else. Both devices' results live in the same cached page, so it works with the WP Stratos page and edge caches. Results refresh every 30 days, when the page is edited, or when the theme changes. Reports are signed per page and can only choose among elements already in the page.
+* A text heading as the largest element no longer causes an image to be preloaded ahead of it.
+* An image that is the hero on one device and still on screen on the other is never lazy-loaded.
+* New: skip rendering far-below sections (Aggressive). Sections well below the fold on both phones and desktops are laid out only when scrolled near, with each device's measured height reserved so the page doesn't jump. Sections with sticky or pinned elements are left alone.
+* The setup wizard can be run again at any time from the Optimization screen. The screen shows when it was last completed, by whom, and at which level.
+
+= 2.11.1 =
+* The setup wizard now measures how much of the site's own JavaScript the home page loads. On script-heavy sites (animation libraries, page builders, sliders) it recommends Aggressive and explains why: deferring scripts changes when they run, not when phones download them, and on a mobile connection that download is what holds back the score. On wpstratos.com, Aggressive took the mobile PageSpeed score from 89 to 100.
+* Aggressive no longer holds back small inline scripts that run before any delayed script and depend on nothing, such as a theme adding a class to the page to start its entrance animation. Before, the page could replay its opening animation on the visitor's first scroll.
+* Fixed: the setup wizard sat against the right edge on wide screens instead of being centered.
+
+= 2.11.0 =
+* New optimization engine. Every page now goes through a single pipeline (fonts, CSS, images, used CSS, JavaScript, then the head) that shares one view of the page, so each feature builds on the others instead of working against them. Each stage is isolated: if one fails, its changes are rolled back and the rest still apply. A one-line summary of what was done is added as an HTML comment.
+* Remove unused CSS. Each stylesheet is replaced in place with only the rules the page uses, so nothing blocks rendering; the full sheet loads on the first interaction for anything scripts add later. Class names added by the site's own scripts (menus, sliders, toggles) are kept automatically, and unused font files are dropped by character range, weight and style.
+* JavaScript is deferred in its original order, with inline scripts that depend on deferred files deferred alongside them, so localized config such as theme settings is always defined first. Analytics, pixels and chat widgets can wait until the first interaction (Balanced), or all scripts can (Aggressive); clicks made while scripts load are replayed.
+* The largest image is found per device, including page builder backgrounds and image-set() formats, and preloaded in the exact format the browser will use. Lazy-loading now knows where an image sits on the page: the header and first section load right away, everything below loads as it scrolls into view, including inline background images. Missing image sizes are added to prevent layout shift.
+* Optimization levels: Safe, Balanced (default) and Aggressive. Choosing one updates the settings below it; changing any setting shows the level as Custom.
+* Redesigned Optimization screen with grouped settings, dependent options that switch off with their parent, a save bar that warns about unsaved changes, and a page cache refresh after every save.
+* New setup wizard after activation: it checks the site and its WP Stratos caching layers, lets you pick a level, sets up the cache warmer, page cache tuning and image conversion, and clears caches in one step. Existing sites see a one-time invitation instead of a redirect.
+* Edge Cache is on by default, matching how the WP Stratos edge already works. A site that turned it off keeps that choice.
+* Pages are never optimized for logged-in users, in page builder previews, feeds, REST, AMP or embeds, or when ?aero-off=1 is added to the address, which makes comparing before and after easy.
+* Fixed: activating the plugin from WP-CLI or provisioning scripts no longer fails with a fatal error.
+* Fixed: stylesheets referenced through "../" paths and protocol-relative URLs are now recognized as the site's own files.
+* Uninstalling now removes every optimization setting and Aero's file caches.
 
 = 2.10.1 =
 * Image optimization now stays switched off on any site that was not already using it. Turning a feature this significant on by itself during a routine update would be an unwelcome surprise, and on a site already running another optimizer it would create the very conflict Aero warns about. Sites that were already running Aero's optimizer keep it on and see no change: the decision is made once from evidence the earlier version left behind, such as its settings, its optimization tasks, rows in its meta table, or files it generated. A site that has explicitly set the switch either way always keeps its own choice.
