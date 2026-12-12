@@ -121,7 +121,7 @@ if ( ! empty( $aero_cm_sp_options['flush_object_cache_for_single_page'] ) ) {
 					array( 'jquery' ), AERO_PLUGIN_VERSION_NUM, true );
 
 				// Nonce + edge-cache state, reliable on both admin and frontend.
-				$edge_on = ( get_option( 'edge-cache-enabled' ) === 'enabled' ) ? '1' : '0';
+				$edge_on = aero_cm_edge_enabled() ? '1' : '0';
 				wp_localize_script( 'aero-cm-toolbar', 'aeroCmToolbarData', array(
 					'nonce'     => wp_create_nonce( 'aero_cm_nonce' ),
 					'ajaxurl'   => admin_url( 'admin-ajax.php' ),
@@ -132,7 +132,7 @@ if ( ! empty( $aero_cm_sp_options['flush_object_cache_for_single_page'] ) ) {
 			public function toolbar_for_page_preview() {
 				global $wp_admin_bar;
 
-				$edge_cache_on = ( get_option( 'edge-cache-enabled' ) === 'enabled' );
+				$edge_cache_on = aero_cm_edge_enabled();
 
 				// Single label: include Edge Cache in the title when it is active
 				$flush_label = $edge_cache_on
@@ -233,7 +233,7 @@ if ( ! empty( $aero_cm_sp_options['flush_object_cache_for_single_page'] ) ) {
 				}
 
 				// Also purge Edge Cache for this URL if the Edge Cache is on
-				if ( get_option( 'edge-cache-enabled' ) === 'enabled' && class_exists( 'Edge_Cache_Plugin' ) ) {
+				if ( aero_cm_edge_enabled() && class_exists( 'Edge_Cache_Plugin' ) ) {
 					$edge_cache = Edge_Cache_Plugin::get_instance();
 					if ( method_exists( $edge_cache, 'purge_uris_now' ) ) {
 						$edge_cache->purge_uris_now( array( $url ) );

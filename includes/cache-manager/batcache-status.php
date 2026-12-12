@@ -3,7 +3,7 @@
  * Aero Cache Manager — Batcache Status Badge
  *
  * WHY BROWSER-SIDE: wp_remote_get() is a server-side loopback request.
- * Pressable's infrastructure routes loopback requests directly to PHP,
+ * The WP Stratos platform routes loopback requests directly to PHP,
  * bypassing the Batcache/CDN layer entirely — so x-nananana is never present
  * regardless of the real cache state. The browser is the only client that
  * sees the actual CDN response headers.
@@ -149,7 +149,7 @@ function aero_cm_render_batcache_badge() {
 
 		// Core: browser fetches homepage, reads header, reports to PHP.
 		// cache:'reload' bypasses the browser cache for a fresh CDN response.
-		// Pragma: no-cache forces the Atomic Edge Cache to BYPASS (x-ac: BYPASS)
+		// Pragma: no-cache forces the Edge Cache to BYPASS (x-ac: BYPASS)
 		// so we observe Batcache's own header rather than the edge copy.
 		function aeroCmProbeAndReport() {
 			fetch(aeroCmSiteUrl, {

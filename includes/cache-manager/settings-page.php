@@ -488,13 +488,13 @@ function aero_cm_render_cache_screen() {
 // ═══════════════════════════════════════════════════════════════════════════════
 function aero_cm_render_edge_screen() {
 	$edge_available = class_exists( 'Edge_Cache_Plugin' );
-	$edge_enabled   = ( get_option( 'edge-cache-enabled' ) === 'enabled' );
+	$edge_enabled   = aero_cm_edge_enabled();
 	$dm_active      = ( get_option( 'edge-cache-defensive-mode-active' ) === 'yes' );
 	$dm_expires     = (int) get_option( 'edge-cache-defensive-mode-expires-at', 0 );
 	?>
 
 	<?php if ( ! $edge_available ) : ?>
-		<div class="aero-notice aero-notice-warn"><?php esc_html_e( 'The Edge Cache Plugin (Pressable infrastructure) is not active on this site — Edge Cache controls are unavailable.', 'aero' ); ?></div>
+		<div class="aero-notice aero-notice-warn"><?php esc_html_e( 'WP Stratos Edge Cache is not available on this site — Edge Cache controls are unavailable.', 'aero' ); ?></div>
 	<?php endif; ?>
 
 	<div class="aero-section">

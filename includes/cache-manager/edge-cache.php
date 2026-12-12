@@ -2,7 +2,7 @@
 /**
  * Aero Cache Manager — Edge Cache Controls
  *
- * Enable/disable, purge, and Defensive Mode for the Pressable Edge Cache,
+ * Enable/disable, purge, and Defensive Mode for the WP Stratos Edge Cache,
  * driven through the host's Edge_Cache_Plugin API. Purge auto-enables Edge
  * Cache when the server reports it disabled.
  *

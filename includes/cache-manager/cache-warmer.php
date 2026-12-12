@@ -311,7 +311,7 @@ function aero_cw_request( $url, $variant = 'human', $fresh = true ) {
 
 	$bc_header = $err ? '' : (string) wp_remote_retrieve_header( $resp, 'x-nananana' );
 	$xac       = $err ? '' : strtoupper( (string) wp_remote_retrieve_header( $resp, 'x-ac' ) );
-	// The x-ac value can arrive as e.g. "3.dca _atomic_batcache HIT" — the
+	// The x-ac value can arrive as e.g. "3.dca <tag> HIT" — the
 	// state token is what matters.
 	foreach ( array( 'HIT', 'STALE', 'EXPIRED', 'UPDATING', 'MISS', 'BYPASS' ) as $state ) {
 		if ( '' !== $xac && false !== strpos( $xac, $state ) ) {
