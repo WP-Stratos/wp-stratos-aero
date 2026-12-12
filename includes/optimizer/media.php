@@ -76,7 +76,7 @@ function aero_media_mask( $html ) {
  * @return array [ 'imgs' => [], 'iframes' => [], 'bgs' => [] ]
  */
 function aero_media_scan( $html ) {
-	$out  = array( 'imgs' => array(), 'iframes' => array(), 'bgs' => array() );
+	$out  = array( 'imgs' => array(), 'iframes' => array(), 'bgs' => array(), 'sections' => array() );
 	$body = stripos( $html, '<body' );
 	if ( false === $body ) {
 		return $out;
@@ -141,6 +141,10 @@ function aero_media_scan( $html ) {
 			// <section> is a band of the page of its own.
 			$top++;
 			$section = $top;
+		}
+
+		if ( $section !== $parent['section'] ) {
+			$out['sections'][] = array( 'n' => $section, 'offset' => $offset, 'tag' => substr( $html, $offset, $length ) );
 		}
 
 		$node = array(
@@ -465,6 +469,80 @@ function aero_media_pick_lcp( $page, $scan ) {
 	return $picked;
 }
 
+/**
+ * Replace estimated LCP picks with what real browsers reported. A text or
+ * video LCP means no image should compete for the first bytes.
+ */
+function aero_media_apply_measured_lcp( $page, $scan, $picked, $measured ) {
+	foreach ( $measured as $dev => $m ) {
+		$kind = $m['lcp']['k'];
+		$key  = $m['lcp']['u'];
+		if ( 'text' === $kind || 'video' === $kind ) {
+			$picked[ $dev ] = null;
+			continue;
+		}
+		if ( 'img' === $kind ) {
+			foreach ( $scan['imgs'] as $img ) {
+				if ( empty( $img['hide'][ $dev ] ) && aero_measure_img_matches( $img['tag'], $key ) ) {
+					$picked[ $dev ] = array( 'type' => 'img', 'order' => $img['order'], 'data' => $img );
+					break;
+				}
+			}
+			continue;
+		}
+		if ( 'bg' === $kind ) {
+			foreach ( $scan['bgs'] as $bg ) {
+				if ( ! empty( $bg['hide'][ $dev ] ) ) {
+					continue;
+				}
+				if ( 'elementor' === $bg['kind'] ) {
+					$urls = aero_media_resolve_elementor_bg( $page, $bg );
+					$url  = isset( $urls[ $dev ] ) ? $urls[ $dev ] : null;
+					$mime = isset( $urls['_mime'][ $dev ] ) ? $urls['_mime'][ $dev ] : null;
+				} else {
+					$url  = $bg['url'];
+					$mime = null;
+				}
+				if ( $url && aero_measure_url_key( $url ) === $key ) {
+					$picked[ $dev ] = array( 'type' => 'bg', 'order' => $bg['order'], 'data' => $bg, 'url' => $url, 'mime' => $mime );
+					break;
+				}
+			}
+		}
+	}
+	return $picked;
+}
+
+/**
+ * content-visibility for sections far below the fold on every device, with
+ * each device's measured height reserved so the scrollbar doesn't jump.
+ */
+function aero_media_lazy_render_css( $measured ) {
+	if ( ! aero_opt_on( 'aero_lazy_render' ) || ! isset( $measured['mobile'], $measured['desktop'] ) ) {
+		return '';
+	}
+	$mob = $measured['mobile'];
+	$dsk = $measured['desktop'];
+	$bp  = aero_media_breakpoints();
+	$css = '';
+	$mq  = '';
+	foreach ( $dsk['s'] as $n => $sd ) {
+		if ( ! isset( $mob['s'][ $n ] ) || in_array( $n, $mob['x'], true ) || in_array( $n, $dsk['x'], true ) ) {
+			continue;
+		}
+		$sm = $mob['s'][ $n ];
+		if ( $sd[0] <= $dsk['h'] + AERO_MEASURE_FAR_PX || $sm[0] <= $mob['h'] + AERO_MEASURE_FAR_PX || $sd[1] < 50 || $sm[1] < 50 ) {
+			continue;
+		}
+		$css .= '[data-aero-s="' . (int) $n . '"]{content-visibility:auto;contain-intrinsic-size:auto ' . (int) $sd[1] . 'px}';
+		$mq  .= '[data-aero-s="' . (int) $n . '"]{contain-intrinsic-size:auto ' . (int) $sm[1] . 'px}';
+	}
+	if ( '' === $css ) {
+		return '';
+	}
+	return $css . '@media (max-width:' . (int) $bp['mobile'] . 'px){' . $mq . '}';
+}
+
 function aero_media_first_in_carousel( $scan, $img ) {
 	foreach ( $scan['imgs'] as $i ) {
 		if ( $i['carousel'] && $i['section'] === $img['section'] ) {
@@ -514,9 +592,16 @@ function aero_media_process( $page ) {
 	$scan  = aero_media_scan( $page->html );
 	$edits = array(); // offset => [ old, new ]
 
+	// Real-device measurements for this page, when the request is one they
+	// describe (not a search or filtered variant of the same path).
+	$measured = ( function_exists( 'aero_measure_on' ) && aero_measure_on() && aero_measure_request_ok() ) ? aero_measure_get( aero_measure_path() ) : array();
+
 	$lcp_imgs = array(); // img order => devices
 	if ( aero_opt_on( 'aero_preload_lcp' ) ) {
 		$picked = aero_media_pick_lcp( $page, $scan );
+		if ( $measured ) {
+			$picked = aero_media_apply_measured_lcp( $page, $scan, $picked, $measured );
+		}
 
 		// Group devices by identical candidate.
 		$groups = array();
@@ -534,6 +619,26 @@ function aero_media_process( $page ) {
 		foreach ( $groups as $g ) {
 			$c     = $g['c'];
 			$media = aero_media_query_for( $g['devices'] );
+			if ( '' !== $media && 'img' === $c['type'] && $measured ) {
+				// The hero on one device may still be on screen on the other
+				// (just not the largest thing there): then it must not be lazy.
+				$seen_all = true;
+				foreach ( array_diff( array_keys( aero_media_devices() ), $g['devices'] ) as $other ) {
+					$hit = false;
+					if ( isset( $measured[ $other ] ) && empty( $c['data']['hide'][ $other ] ) ) {
+						foreach ( $measured[ $other ]['atf'] as $key ) {
+							if ( aero_measure_img_matches( $c['data']['tag'], $key ) ) {
+								$hit = true;
+								break;
+							}
+						}
+					}
+					$seen_all = $seen_all && $hit;
+				}
+				if ( $seen_all ) {
+					$media = '';
+				}
+			}
 			if ( 'bg' === $c['type'] ) {
 				// The CSS already names the format (image-set with type()):
 				// preload exactly that, or the browser downloads twice.
@@ -614,6 +719,20 @@ function aero_media_process( $page ) {
 		} else {
 			$eager = $n_body++ < $skip;
 		}
+		if ( $measured ) {
+			// Measured devices: eager is exactly what their browsers showed
+			// without scrolling. A device not measured yet keeps the estimate.
+			$in_view = false;
+			foreach ( $measured as $mdata ) {
+				foreach ( $mdata['atf'] as $key ) {
+					if ( aero_measure_img_matches( $img['tag'], $key ) ) {
+						$in_view = true;
+						break 2;
+					}
+				}
+			}
+			$eager = $in_view || ( count( $measured ) < 2 && $eager );
+		}
 
 		if ( $lazy_on && ! $eager && ! isset( $lcp_imgs[ $img['order'] ] )
 			&& ! preg_match( '/\sloading\s*=|\sdata-(?:src|lazy-src|lazy|no-lazy|skip-lazy)\b|skip-lazy|no-lazy|lazyload|\sfetchpriority\s*=\s*(["\']?)high/i', $new ) ) {
@@ -686,6 +805,25 @@ function aero_media_process( $page ) {
 		if ( aero_opt_on( 'aero_lazy_iframes' ) && ! preg_match( '/\sloading\s*=/i', $tag ) && '' !== $src && 0 !== stripos( $src, 'about:' ) && false === stripos( $src, 'data:' ) ) {
 			$edits[ $f['offset'] ] = array( $tag, preg_replace( '/^<iframe\b/i', '<iframe loading="lazy"', $tag ) );
 		}
+	}
+
+	// Section marks: the measuring script reports per section, and sections
+	// far below the fold on every device skip rendering until scrolled near.
+	if ( function_exists( 'aero_measure_on' ) && aero_measure_on() && aero_measure_request_ok() && $scan['sections'] ) {
+		foreach ( $scan['sections'] as $sec ) {
+			$cur = isset( $edits[ $sec['offset'] ] ) ? $edits[ $sec['offset'] ] : array( $sec['tag'], $sec['tag'] );
+			if ( false === stripos( $cur[1], 'data-aero-s=' ) ) {
+				$cur[1] = preg_replace( '/^<([a-zA-Z][a-zA-Z0-9:-]*)/', '<$1 data-aero-s="' . (int) $sec['n'] . '"', $cur[1], 1 );
+			}
+			$edits[ $sec['offset'] ] = $cur;
+		}
+		$css = aero_media_lazy_render_css( $measured );
+		if ( $css ) {
+			$page->head_late[] = '<style id="aero-lazy-render">' . $css . '</style>';
+		}
+	}
+	if ( $measured ) {
+		$page->note( 'measured', implode( '+', array_keys( $measured ) ) );
 	}
 
 	// Apply edits back-to-front so offsets stay valid.

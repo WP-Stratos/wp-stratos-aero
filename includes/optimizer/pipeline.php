@@ -105,6 +105,7 @@ function aero_pipeline_run( $html ) {
 		'rucss' => 'aero_css_remove_unused',
 		'critical' => 'aero_css_manual_critical',
 		'js' => 'aero_js_process',
+		'measure' => 'aero_measure_inject',
 		'head' => 'aero_pipeline_assemble',
 	);
 	$stages = apply_filters( 'aero_pipeline_stages', $stages );

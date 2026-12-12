@@ -53,6 +53,8 @@ function aero_opt_registry() {
 		'aero_lazy_iframes'       => array( 'type' => 'toggle', 'default' => 'on', 'presets' => array( 'safe' => 'on', 'balanced' => 'on', 'aggressive' => 'on' ) ),
 		'aero_youtube_facade'     => array( 'type' => 'toggle', 'default' => 'on', 'presets' => array( 'safe' => 'off', 'balanced' => 'on', 'aggressive' => 'on' ) ),
 		'aero_image_dimensions'   => array( 'type' => 'toggle', 'default' => 'on', 'presets' => array( 'safe' => 'on', 'balanced' => 'on', 'aggressive' => 'on' ) ),
+		'aero_measure'            => array( 'type' => 'toggle', 'default' => 'on', 'presets' => array( 'safe' => 'on', 'balanced' => 'on', 'aggressive' => 'on' ) ),
+		'aero_lazy_render'        => array( 'type' => 'toggle', 'default' => 'off', 'presets' => array( 'safe' => 'off', 'balanced' => 'off', 'aggressive' => 'on' ) ),
 
 		// ── Fonts ──
 		'aero_optimize_fonts'       => array( 'type' => 'toggle', 'default' => 'on', 'presets' => array( 'safe' => 'on', 'balanced' => 'on', 'aggressive' => 'on' ) ),
@@ -101,6 +103,7 @@ function aero_opt_presets() {
 				__( 'Everything in Balanced, plus:', 'aero' ),
 				__( 'Delay all JavaScript until the first interaction', 'aero' ),
 				__( 'Clicks made while scripts load are replayed', 'aero' ),
+				__( 'Sections far below the fold skip rendering until scrolled near', 'aero' ),
 			),
 		),
 	);

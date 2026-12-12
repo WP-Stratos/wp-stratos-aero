@@ -3,7 +3,7 @@ Contributors: wpstratos
 Tags: minify, compress, html, css, javascript, js, performance, load, psi, pagespeed insights
 Requires at least: 3.5
 Tested up to: 7.0.4
-Stable tag: 2.11.1
+Stable tag: 2.12.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -112,6 +112,13 @@ It's a managed plugin on WP Stratos hosting, so it reactivates on the next updat
 5. Google PageSpeed Insights improvement
 
 == Changelog ==
+
+= 2.12.0 =
+* Learns each page from real visits. The first phone visitor and the first desktop visitor to a page measure, in their own browser and after the page has finished loading, which element is the Largest Contentful Paint, which images are visible without scrolling, and where each section of the page sits. Aero then fetches exactly that hero first, loads exactly the visible images right away, and lazy-loads everything else. Both devices' results live in the same cached page, so it works with the WP Stratos page and edge caches. Results refresh every 30 days, when the page is edited, or when the theme changes. Reports are signed per page and can only choose among elements already in the page.
+* A text heading as the largest element no longer causes an image to be preloaded ahead of it.
+* An image that is the hero on one device and still on screen on the other is never lazy-loaded.
+* New: skip rendering far-below sections (Aggressive). Sections well below the fold on both phones and desktops are laid out only when scrolled near, with each device's measured height reserved so the page doesn't jump. Sections with sticky or pinned elements are left alone.
+* The setup wizard can be run again at any time from the Optimization screen. The screen shows when it was last completed, by whom, and at which level.
 
 = 2.11.1 =
 * The setup wizard now measures how much of the site's own JavaScript the home page loads. On script-heavy sites (animation libraries, page builders, sliders) it recommends Aggressive and explains why: deferring scripts changes when they run, not when phones download them, and on a mobile connection that download is what holds back the score. On wpstratos.com, Aggressive took the mobile PageSpeed score from 89 to 100.

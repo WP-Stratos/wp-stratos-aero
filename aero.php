@@ -3,7 +3,7 @@
 Plugin Name: Aero
 Plugin URI: https://wpstratos.com
 Description: Complete performance engine for WP Stratos: remove unused CSS, in-order JS defer & delay, device-aware LCP, image optimization, fonts, and Batcache + Edge Cache management. 🚀
-Version: 2.11.1
+Version: 2.12.0
 Author: WP Stratos
 Author URI: https://wpstratos.com
 License: GPL-3.0-or-later
@@ -11,7 +11,7 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 */
 
 if ( !defined ('AERO_PLUGIN_VERSION_NUM' ) ) {
-    define( 'AERO_PLUGIN_VERSION_NUM', '2.11.1' );
+    define( 'AERO_PLUGIN_VERSION_NUM', '2.12.0' );
 }
 if ( !defined ('AERO_MINIFY_LIBRARY_PATH' ) ) {
 	define( 'AERO_MINIFY_LIBRARY_PATH', plugin_dir_path( __FILE__ ) . 'includes/min' );
@@ -36,6 +36,7 @@ require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/bloat.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/css-parser.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/css.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/media.php' );
+require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/measure.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/js.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/optimizer/pipeline.php' );
 require_once( plugin_dir_path( __FILE__ ) . 'includes/admin/optimization-screen.php' );

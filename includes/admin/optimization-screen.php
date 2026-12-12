@@ -293,6 +293,9 @@ function aero_opt_render_form() {
 			</div>
 			<?php
 			aero_opt_toggle( 'aero_image_dimensions', __( 'Add missing image dimensions', 'aero' ), __( 'Fills in width and height from the file so the browser reserves space before images arrive.', 'aero' ) );
+			$measured_n = function_exists( 'aero_measure_count' ) ? aero_measure_count() : 0;
+			aero_opt_toggle( 'aero_measure', __( 'Learn each page from real visits', 'aero' ), __( 'The first phone and the first desktop visitor to each page measure, in their own browser, which image is the hero and what is visible without scrolling. Aero then fetches exactly those first and lazy-loads the rest. Runs once per page, after the page has loaded.', 'aero' ) . ' ' . sprintf( /* translators: %d: pages */ _n( '%d page measured so far.', '%d pages measured so far.', $measured_n, 'aero' ), $measured_n ), array( 'badge' => __( 'Recommended', 'aero' ) ) );
+			aero_opt_toggle( 'aero_lazy_render', __( 'Skip rendering far-below sections', 'aero' ), __( 'Sections well below the fold on both phones and desktops are laid out only when scrolled near, with their measured height reserved. Cuts first-load rendering work on long pages. Sections with sticky or pinned elements are left alone.', 'aero' ), array( 'requires' => 'aero_measure' ) );
 			aero_opt_toggle( 'aero_lazy_iframes', __( 'Lazy-load iframes', 'aero' ), __( 'Maps, embeds and widgets in iframes load when scrolled near.', 'aero' ) );
 			aero_opt_toggle( 'aero_youtube_facade', __( 'Lightweight YouTube previews', 'aero' ), __( 'Shows the video thumbnail and loads the YouTube player only when clicked — saves ~1 MB of script per embed.', 'aero' ) );
 			$io_on = function_exists( 'aero_io_is_enabled' ) && aero_io_is_enabled();

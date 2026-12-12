@@ -139,6 +139,10 @@ foreach ( $aero_options_to_delete as $aero_opt ) {
 }
 delete_transient( 'aero_setup_redirect' );
 delete_transient( 'aero_setup_js_profile' );
+delete_transient( 'aero_m_budget' );
+// Real-device measurements (one non-autoloaded option per page).
+global $wpdb;
+$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name REGEXP '^aero_m_[0-9a-f]{32}$'" ); // phpcs:ignore
 
 // ─── Delete transients ────────────────────────────────────────────────────────
 delete_transient( 'aero_cm_batcache_status' );
